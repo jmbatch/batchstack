@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE scenario SYSTEM "sipp.dtd">
+
+<scenario name="OPTIONS UAS 200 OK (regex variant)">
+  <recv request="OPTIONS" rtd="true">
+    <action>
+      <!-- Extract 'From' and 'Contact' headers using regex -->
+      <ereg regexp=".*" search_in="hdr" header="From" assign_to="remote_from"/>
+      <!-- Extract 'Contact' header using regex -->
+      <ereg regexp="sip:([^;>]+)" search_in="hdr" header="Contact" assign_to="remote_contact"/>
+    </action>
+  </recv>
+
+  <!-- Reference makes SIPp happy about 'remote_from' if unused later -->
+  <Reference variables="remote_from,remote_contact"/>
+
+  <send>
+    <![CDATA[
+
+      SIP/2.0 200 OK
+      [last_Via:]
+      [last_From:]
+      [last_To:];tag=[pid]batchstack
+      [last_Call-ID:]
+      [last_CSeq:]
+      Contact: <sip:[local_ip]:[local_port]>
+      Allow: INVITE, ACK, CANCEL, OPTIONS, BYE, REFER, NOTIFY, MESSAGE, SUBSCRIBE, INFO, PUBLISH
+      Accept: application/sdp
+      Supported: timer,replaces
+      Server: batchstack-sipp
+      Content-Length: 0
+    
+    ]]>
+  </send>
+
+</scenario>

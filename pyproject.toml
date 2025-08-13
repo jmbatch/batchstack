@@ -1,0 +1,11 @@
+[project]
+name = "batchstack"
+version = "0.1.0"
+description = "Batch's personal dev toolkit"
+authors = [{name = "Jared 'Batch'", email = "you@example.com"}]
+dependencies = [
+    "typer[all]"
+]
+
+[project.scripts]
+batchstack = "batchstack.main:app"
