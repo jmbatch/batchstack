@@ -57,6 +57,7 @@ COPY --from=builder /opt/sipp/sipp /usr/local/bin/sipp
 
 # Non-root user matching the host UID/GID so trace files on bind mounts are owned by you
 RUN set -eux; \
+    if [ "${USER_ID}" = "0" ]; then echo "USER_ID=0 (root) is not allowed; build with build.sh" >&2; exit 1; fi; \
     getent group "${GROUP_ID}" >/dev/null || groupadd -g "${GROUP_ID}" sippuser; \
     useradd -u "${USER_ID}" -g "${GROUP_ID}" -m sippuser; \
     install -d -o sippuser -g "${GROUP_ID}" /scenarios /traces

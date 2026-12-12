@@ -20,6 +20,7 @@ RUN set -eux; \
 # Create a user matching the host UID/GID (reusing the group if that GID exists)
 # and allow it to capture via dumpcap's file capabilities
 RUN set -eux; \
+    if [ "${USER_ID}" = "0" ]; then echo "USER_ID=0 (root) is not allowed; build with build.sh" >&2; exit 1; fi; \
     getent group "${GROUP_ID}" >/dev/null || groupadd -g "${GROUP_ID}" captureuser; \
     useradd -u "${USER_ID}" -g "${GROUP_ID}" -m captureuser; \
     chgrp "${GROUP_ID}" /usr/bin/dumpcap; \
