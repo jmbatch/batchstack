@@ -28,6 +28,8 @@ class CaptureDockerExecutor:
         container_name: Optional[str] = None,
         docker_image: str = "batchstack/capture:latest",
         extra_args: Optional[List[str]] = None,
+        remove: bool = True,                    # --rm; turn off to read `docker logs` after a failure
+        quiet: bool = False,                    # don't echo the docker command
     ):
         self.iface = iface
         self.bpf_filter = bpf_filter
@@ -44,6 +46,8 @@ class CaptureDockerExecutor:
         self.container_name = container_name or f"batchstack-cap-{rid}"
         self.docker_image = docker_image
         self.extra_args = extra_args or []
+        self.remove = remove
+        self.quiet = quiet
 
     @property
     def container_out_path(self) -> str:
@@ -55,7 +59,7 @@ class CaptureDockerExecutor:
         return self.out_dir_host / self.out_file_name
 
     def build_command(self) -> List[str]:
-        cmd = ["docker", "run", "--rm", "--init", "--name", self.container_name]
+        cmd = ["docker", "run"] + (["--rm"] if self.remove else []) + ["--init", "--name", self.container_name]
 
         if self.network:
             cmd += ["--network", self.network]
@@ -83,8 +87,11 @@ class CaptureDockerExecutor:
 
     def run(self) -> bool:
         cmd = self.build_command()
-        print("[+] Running capture container:\n" + " ".join(cmd))
-        rc, interrupted = run_foreground(cmd, self.container_name)
+        if not self.quiet:
+            print("[+] Running capture container:\n" + " ".join(cmd))
+        # a detached `docker run` only prints the container ID; keep that out of quiet output
+        out = subprocess.DEVNULL if (self.quiet and self.detach) else None
+        rc, interrupted = run_foreground(cmd, self.container_name, stdout=out)
         if rc is None:
             return False
         if interrupted:
@@ -96,15 +103,16 @@ class CaptureDockerExecutor:
         return True
 
 
-def stop_capture_container(name: str, timeout: int = 10) -> bool:
+def stop_capture_container(name: str, timeout: int = 10, quiet: bool = False) -> bool:
     """
     Stop a running capture container by name. Works with containers started using --detach.
     Containers are started with --rm, so they are removed once stopped.
     """
     cmd = ["docker", "stop", "-t", str(timeout), name]
-    print("[+] Stopping capture container:\n" + " ".join(cmd))
+    if not quiet:
+        print("[+] Stopping capture container:\n" + " ".join(cmd))
     try:
-        subprocess.run(cmd, check=True)
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL if quiet else None)
     except (subprocess.CalledProcessError, FileNotFoundError) as e:
         print(f"[!] Failed to stop container '{name}': {e}")
         return False

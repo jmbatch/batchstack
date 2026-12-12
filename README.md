@@ -18,6 +18,28 @@ On Docker Desktop (Mac, Windows, or WSL2), host networking must be enabled in Do
 In bridge mode, SIPp advertises the container's private IP in Via and Contact, so replies from an
 external target won't reach it.
 
+## Orchestrated runs
+
+One command starts a capture, runs the scenario, stops the capture, and saves everything:
+
+```bash
+batchstack run options 10.0.0.45 --count 10 --rate 2
+batchstack run ./my_call.xml 10.0.0.45:5080 --filter 'host 10.0.0.45 or udp portrange 16384-32767'
+batchstack run options 10.0.0.45 --json | jq .sipp.messages.response_time
+```
+
+```
+runs/20261211-204624-17a9_options/
+  manifest.json          config, exact docker commands, image IDs, scenario hash, parsed results, status
+  scenario.xml           copy of the scenario that ran
+  capture.pcapng         traffic to/from the target (default filter: host <target IP>, so RTP is included)
+  capture_sip_stats.txt  tshark sip,stat summary
+  sipp/                  SIPp message/error/short-message/stats traces + console.log
+```
+
+The summary shows calls passed and failed, failure reasons (for example MaxUDPRetrans), the response codes received,
+and response-time min/avg/p95/max. Exit codes: 0 pass, 1 fail, 2 error (for example a bad capture filter), 130 interrupted.
+
 ## SIP
 
 ```bash

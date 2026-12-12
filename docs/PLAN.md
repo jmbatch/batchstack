@@ -86,7 +86,11 @@ Goal: `capture start` and `sipcheck` both work against a real target.
 - **Integration tests**: a pytest marker that starts a SIPp UAS container and a UAC container on a
   private Docker network and checks that OPTIONS gets a 200. This is the test that would have caught the P0 bugs.
 
-### Phase 2: The killer feature — orchestrated test runs
+### Phase 2: The killer feature — orchestrated test runs — ✅ done on `feat/run-command` (2026-12-11)
+
+Implemented as described below. Response-time percentiles come from SIPp's short-message trace,
+which has microsecond timestamps; the stats CSV's own response times only have millisecond
+resolution. Not done yet: JUnit output (moved to Phase 3), and `runs list` / `runs show` commands.
 
 The value of having SIPp and capture in one tool is running them together. Add a command like this:
 

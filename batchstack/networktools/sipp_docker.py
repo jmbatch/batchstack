@@ -55,7 +55,9 @@ class SIPpDockerExecutor:
         container_name: Optional[str] = None,
         trace_dir_host: Optional[str] = "./captures/sipp_logs",
         enable_traces: bool = True,
+        quiet: bool = False,                      # don't echo the docker command
     ):
+        self.quiet = quiet
         self.scenario_path = resolve_scenario(scenario_path)
         if is_uac and not target_ip:
             raise ValueError("target_ip is required for a UAC scenario")
@@ -86,6 +88,7 @@ class SIPpDockerExecutor:
         self._container_trace_dir = "/traces"
 
         self.returncode: Optional[int] = None
+        self.interrupted = False
 
     @property
     def traces_enabled(self) -> bool:
@@ -130,15 +133,23 @@ class SIPpDockerExecutor:
         cmd += self.extra_args
         return cmd
 
-    def run(self) -> bool:
+    def run(self, console_log: Optional[Path] = None) -> bool:
+        """Run SIPp to completion. console_log, if given, captures SIPp's screen output."""
         cmd = self.build_command()
-        print(f"[+] Running SIPp Docker command:\n{' '.join(cmd)}")
-        rc, _ = run_foreground(cmd, self.container_name)
+        if not self.quiet:
+            print(f"[+] Running SIPp Docker command:\n{' '.join(cmd)}")
+        if console_log:
+            with open(console_log, "w") as f:
+                rc, interrupted = run_foreground(cmd, self.container_name, stdout=f)
+        else:
+            rc, interrupted = run_foreground(cmd, self.container_name)
         self.returncode = rc
+        self.interrupted = interrupted
         if rc is None:
             return False
         if rc != 0:
-            meaning = SIPP_EXIT_CODES.get(rc, "docker/SIPp error")
-            print(f"[!] SIPp exited with {rc}: {meaning}")
+            if not self.quiet:
+                meaning = SIPP_EXIT_CODES.get(rc, "docker/SIPp error")
+                print(f"[!] SIPp exited with {rc}: {meaning}")
             return False
         return True

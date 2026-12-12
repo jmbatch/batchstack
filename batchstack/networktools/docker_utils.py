@@ -3,7 +3,7 @@ import secrets
 import shutil
 import subprocess
 from datetime import datetime
-from typing import List, Optional, Tuple
+from typing import IO, List, Optional, Tuple
 
 BUILD_HINT = "Build the images with: ./batchstack/docker/build.sh"
 
@@ -13,7 +13,9 @@ def run_id() -> str:
     return f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(2)}"
 
 
-def run_foreground(cmd: List[str], container_name: str, grace: int = 15) -> Tuple[Optional[int], bool]:
+def run_foreground(
+    cmd: List[str], container_name: str, grace: int = 15, stdout: Optional[IO] = None
+) -> Tuple[Optional[int], bool]:
     """
     Run an attached `docker run` and wait for it. Returns (returncode, interrupted).
 
@@ -21,9 +23,10 @@ def run_foreground(cmd: List[str], container_name: str, grace: int = 15) -> Tupl
     we then wait up to `grace` seconds for the tool to flush output and exit cleanly, instead
     of letting subprocess.run kill the docker client after 0.25s.
     returncode is None if docker is missing or the container had to be abandoned.
+    stdout, if given, receives the container's stdout and stderr (e.g. a log file).
     """
     try:
-        proc = subprocess.Popen(cmd)
+        proc = subprocess.Popen(cmd, stdout=stdout, stderr=subprocess.STDOUT if stdout else None)
     except FileNotFoundError:
         print("[!] docker not found on PATH")
         return None, False
@@ -60,3 +63,17 @@ def preflight(image: str) -> Optional[str]:
         first = out.splitlines()[0] if out else f"exit {p.returncode}"
         return f"Docker is not usable: {first}"
     return None
+
+
+def image_id(image: str) -> Optional[str]:
+    """Content ID (sha256:...) of a local image, for recording exactly what ran."""
+    try:
+        p = subprocess.run(
+            ["docker", "image", "inspect", "-f", "{{.Id}}", image],
+            capture_output=True, text=True, timeout=15,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return None
+    if p.returncode != 0:
+        return None
+    return p.stdout.strip() or None

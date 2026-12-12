@@ -66,3 +66,37 @@ def test_capture_writes_pcapng(tmp_path):
     out = ex.host_out_path
     assert out.is_file(), f"no capture file at {out}"
     assert out.read_bytes()[:4] == PCAPNG_MAGIC
+
+
+def test_run_command_end_to_end(docker_network, tmp_path):
+    """Full `batchstack run`: capture on the host side of the bridge + SIPp UAC -> UAS container."""
+    _require(CAPTURE_IMAGE)
+    from batchstack.runner import RunConfig, TestRun
+
+    uas = SIPpDockerExecutor(
+        scenario_path="uas_options", is_uac=False, call_count=3, local_port=5060,
+        network=docker_network, enable_traces=False,
+    )
+    uas_proc = subprocess.Popen(uas.build_command(), stdout=subprocess.DEVNULL)
+    try:
+        time.sleep(1)
+        ip = subprocess.run(
+            ["docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", uas.container_name],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()
+        tr = TestRun(RunConfig(
+            scenario="options", target=f"{ip}:5060", count=3, rate=10,
+            network=docker_network, runs_dir=str(tmp_path),
+        ))
+        m = tr.execute()
+        assert m["status"] == "pass", m
+        assert m["sipp"]["stats"]["calls_successful"] == 3
+        assert m["sipp"]["messages"]["response_time"]["count"] == 3
+        assert m["capture"]["filter"] == f"host {ip}"
+        assert m["capture"]["packets"] >= 6   # 3 OPTIONS + 3 200 OK, seen on the bridge
+        assert (tr.run_dir / "capture_sip_stats.txt").read_text().count("200 OK") == 1
+        assert m["images"]["sipp"].startswith("sha256:")
+    finally:
+        if uas_proc.poll() is None:
+            subprocess.run(["docker", "rm", "-f", uas.container_name], capture_output=True)
+        uas_proc.wait(timeout=15)

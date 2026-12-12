@@ -8,8 +8,11 @@ up Dec 2026. Roadmap and known issues live in [docs/PLAN.md](docs/PLAN.md).
 
 ```
 batchstack/
-  main.py                     Typer root app; mounts sub-apps below
+  main.py                     Typer root app; `run` command + sub-apps below
+  runner.py                   TestRun/RunConfig: capture + SIPp + results -> runs/<id>_<scenario>/manifest.json
+  results.py                  Parsers for SIPp -trace_stat CSV and -trace_shortmsg (response times, codes)
   cli/                        Thin Typer commands (arg parsing + Rich tables only)
+    run.py                    `batchstack run <scenario> <target>` -> TestRun; exit 0/1/2/130
     sipcheck.py               `batchstack sipcheck docker <target> | uas | scenarios` -> SIPpDockerExecutor
     capture.py                `batchstack capture start|stop`         -> CaptureDockerExecutor (dumpcap)
     pingcheck.py              `batchstack pingcheck ping <target>`    -> PingExecutor
@@ -26,6 +29,7 @@ batchstack/
   sipp_scenarios/             Bundled scenarios (package data): options (UAC), uas_options (UAS)
   sipp.dtd                    SIPp scenario DTD (reference only; nothing validates against it)
 tests/                        Unit tests mock subprocess; tests/integration/ uses real containers
+  fixtures/sipp/              Real SIPp 3.7.9 trace output (pass/fail/UAS) used by results tests
 ```
 
 ## Conventions
@@ -64,3 +68,8 @@ batchstack --help
 - Images bake in the host UID/GID at build time (build.sh). Rebuild if bind-mount files come out owned by root.
 - Docker Engine runs natively in WSL. The user is in the `docker` group; a shell started before
   that change can use `sg docker -c "..."`.
+- `run` captures in the host network namespace even when SIPp is on a bridge/named network (bridge
+  interfaces are visible there). The default filter resolves the target on the host side, because the
+  capture container can't use Docker DNS; it falls back to `port N` and adds a manifest warning.
+- The run's capture container is started without `--rm` so `docker logs` can explain dumpcap failures; the
+  runner removes it itself. Bump `MANIFEST_SCHEMA` in runner.py if the manifest shape changes.
