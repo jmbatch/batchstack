@@ -1,11 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "batchstack"
-version = "0.1.0"
-description = "Batch's personal dev toolkit"
-authors = [{name = "Jared 'Batch'", email = "you@example.com"}]
+version = "0.2.0"
+description = "Run SIPp scenarios and packet captures in Docker from one CLI"
+readme = "README.md"
+authors = [{ name = "Jared Batchelor" }]
+requires-python = ">=3.10"
 dependencies = [
-    "typer[all]"
+    "typer>=0.12",
+    "rich>=13",
 ]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
 
 [project.scripts]
 batchstack = "batchstack.main:app"
+
+[tool.setuptools.packages.find]
+include = ["batchstack*"]
+
+[tool.setuptools.package-data]
+batchstack = ["sipp.dtd", "sipp_scenarios/*.xml", "docker/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "integration: needs Docker and the batchstack images (skipped automatically otherwise)",
+]

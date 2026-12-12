@@ -10,22 +10,22 @@ up Dec 2026. Roadmap and known issues live in [docs/PLAN.md](docs/PLAN.md).
 batchstack/
   main.py                     Typer root app; mounts sub-apps below
   cli/                        Thin Typer commands (arg parsing + Rich tables only)
-    sipcheck.py               `batchstack sipcheck docker <target>`  -> SIPpDockerExecutor
-    capture.py                `batchstack capture start|stop`         -> CaptureDockerExecutor
+    sipcheck.py               `batchstack sipcheck docker <target> | uas | scenarios` -> SIPpDockerExecutor
+    capture.py                `batchstack capture start|stop`         -> CaptureDockerExecutor (dumpcap)
     pingcheck.py              `batchstack pingcheck ping <target>`    -> PingExecutor
     logtest.py                `batchstack logtest log` (logger demo; logger unused elsewhere)
   networktools/               Executors: build a `docker run ...` argv, run via subprocess
-    sipp_docker.py            SIPp UAC/UAS executor (current)
-    capture_docker.py         tcpdump capture executor + stop_capture_container()
+    sipp_docker.py            SIPp UAC/UAS executor; resolve_scenario() maps bundled names or paths
+    capture_docker.py         dumpcap capture executor + stop_capture_container()
+    docker_utils.py           run_id(), preflight() (docker/image checks), run_foreground() (Ctrl+C-safe)
     pingcheck.py              Shells out to `ping -c`, parses summary (Linux output format)
-    sipcheck.py               DEAD CODE: commented-out old executor + unused sip_ping_docker()
   docker/
-    build.sh                  Builds batchstack/capture and batchstack/sipp images (run from batchstack/)
+    build.sh                  Builds both images from any cwd; SIPp pinned (default v3.7.9), host UID/GID baked in
     sipp/Dockerfile           Multi-stage SIPp build from source (PCAP + SSL), Debian 12 slim
-    capture/Dockerfile        tshark/tcpdump image; ENTRYPOINT wrapper execs `tshark "$@"`
-  sipp_scenarios/             options.xml (UAC OPTIONS ping), uas_options.xml (UAS 200 OK)
+    capture/Dockerfile        tshark/dumpcap/tcpdump image; wrapper runs a named tool or defaults to tshark
+  sipp_scenarios/             Bundled scenarios (package data): options (UAC), uas_options (UAS)
   sipp.dtd                    SIPp scenario DTD (reference only; nothing validates against it)
-tests/                        pytest; all tests mock subprocess.run (no Docker needed)
+tests/                        Unit tests mock subprocess; tests/integration/ uses real containers
 ```
 
 ## Conventions
@@ -35,13 +35,17 @@ tests/                        pytest; all tests mock subprocess.run (no Docker n
 - Container paths: scenarios mount read-only at `/scenarios`, SIPp traces at `/traces`,
   captures at `/captures`. Host output defaults to `./captures/` (gitignored).
 - Docker images are tagged `batchstack/sipp:latest` and `batchstack/capture:latest`; build them with
-  `cd batchstack && ./docker/build.sh [SIPP_REF]` before using the CLI.
+  `./batchstack/docker/build.sh [SIPP_REF]` before using the CLI.
+- Docker-backed executors take `network` ("host" default, "bridge", or a named network). Container
+  and trace names include a per-run `run_id()`. CLI commands exit 0 on success, 1 when the run fails,
+  and 2 for usage or environment errors.
 
 ## Dev workflow
 
 ```bash
-uv venv && uv pip install -e . pytest     # (system python lacks ensurepip; use uv)
-.venv/bin/pytest -q                       # unit tests, no Docker required
+uv venv && uv pip install -e '.[dev]'    # (system python lacks ensurepip; use uv)
+.venv/bin/pytest -q                      # unit tests; integration tests auto-skip without Docker
+.venv/bin/pytest -m integration          # real containers (needs images built)
 batchstack --help
 ```
 
@@ -51,9 +55,12 @@ batchstack --help
   than on native Linux, and SIP in bridge mode breaks because SIPp advertises the container IP in Via.
 - Python 3.14 on the dev box; there is no `requires-python` yet.
 
-## Gotchas (until fixed; see docs/PLAN.md)
+## Gotchas
 
-- `capture start` is currently broken: the image entrypoint runs tshark, but the executor passes
-  tcpdump-style args.
-- `sipcheck docker` crashes unless you pass `--scenario`, because the default path is absolute and doesn't exist.
-- The tests only check that certain substrings appear in the argv. They don't prove the command works.
+- Captures run `dumpcap` via `--entrypoint dumpcap`. It's the only binary in the image with capture
+  capabilities, so tcpdump and tshark can't capture as the non-root container user.
+- Unit tests only check the generated argv. Real behavior is covered by `pytest -m integration`
+  (tests/integration/), which skips silently without Docker. Run it after touching executors or Dockerfiles.
+- Images bake in the host UID/GID at build time (build.sh). Rebuild if bind-mount files come out owned by root.
+- Docker is not reachable from the WSL distro right now: the Windows `docker` shim is on PATH, but
+  Docker Desktop's WSL integration is off.

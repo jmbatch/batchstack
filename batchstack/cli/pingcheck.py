@@ -10,8 +10,8 @@ console = Console()
 def ping(
     target: str = typer.Argument(..., help="Host, CIDR, or comma-separated list"),
     count: int = typer.Option(3, help="Ping count per host"),
-    verbose: bool = typer.Option(False, "--verbose", "-v", help="Show progress messages")
 ):
+    """Ping one host, a comma-separated list, or every host in a CIDR. Exits 1 if any host is unreachable."""
     executor = PingExecutor(targets=target, count=count)
     results = executor.run()
 
@@ -37,3 +37,5 @@ def ping(
         )
 
     console.print(table)
+    if any(r["pct"] == 0 for r in results):
+        raise typer.Exit(1)
