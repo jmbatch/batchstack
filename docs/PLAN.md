@@ -51,11 +51,12 @@ because they only check that certain substrings appear in the generated argv.
 
 ## Part 2 — Roadmap
 
-### Phase 0: Make it work (≈1–2 sessions) — ✅ implemented on `fix/phase-0`; integration tests still need a run against real Docker
+### Phase 0: Make it work (≈1–2 sessions) — ✅ done on `fix/phase-0`; images build and integration tests pass on real Docker (2026-12-11)
 
 Done: all six P0 items. From P1: exit codes, Docker preflight, `-nostdin`, `--caller` renamed
 to `--service`, per-run trace and container names, a `uas` command, and SIPp UID/GID. From P2:
-dead code and scratch files removed, packaging fixed, `build.sh` works from any directory, SIPp pinned to v3.7.9.
+dead code and scratch files removed, packaging fixed, `build.sh` works from any directory, SIPp pinned to v3.7.9
+(built with its vendored pugixml submodule).
 Still open from P1: TLS cert flags (use `--sipp-arg` for now), concurrent `pingcheck`, and command renames (Phase 1).
 
 Goal: `capture start` and `sipcheck` both work against a real target.

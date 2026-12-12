@@ -9,8 +9,10 @@ SIPP_REF="${1:-v3.7.9}"
 
 # Containers run as your UID/GID so bind-mounted output is owned by you. Under sudo, `id -u`
 # is 0, so use the invoking user's IDs; never bake root in as the container user.
-HOST_UID="${SUDO_UID:-$(id -u)}"
-HOST_GID="${SUDO_GID:-$(id -g)}"
+# Look up the account's primary group by name: after `newgrp docker`, plain `id -g` is docker's GID.
+HOST_USER="${SUDO_USER:-$(id -un)}"
+HOST_UID="$(id -u "${HOST_USER}")"
+HOST_GID="$(id -g "${HOST_USER}")"
 if [[ "${HOST_UID}" == "0" ]]; then
   echo "[!] Running as root without sudo; using UID/GID 1000 for the container user." >&2
   HOST_UID=1000

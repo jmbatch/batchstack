@@ -51,9 +51,9 @@ batchstack --help
 
 ## Environment notes
 
-- Primary dev box is WSL2 with Docker Desktop (Windows). `--network host` behaves differently there
-  than on native Linux, and SIP in bridge mode breaks because SIPp advertises the container IP in Via.
-- Python 3.14 on the dev box; there is no `requires-python` yet.
+- Primary dev box is WSL2 with native Docker Engine, so `--network host` works as on Linux. In bridge
+  mode, SIP to external targets breaks because SIPp advertises the container IP in Via/Contact.
+- System Python is 3.14 (no ensurepip), so use uv; the package requires Python >= 3.10.
 
 ## Gotchas
 
@@ -62,5 +62,5 @@ batchstack --help
 - Unit tests only check the generated argv. Real behavior is covered by `pytest -m integration`
   (tests/integration/), which skips silently without Docker. Run it after touching executors or Dockerfiles.
 - Images bake in the host UID/GID at build time (build.sh). Rebuild if bind-mount files come out owned by root.
-- Docker is not reachable from the WSL distro right now: the Windows `docker` shim is on PATH, but
-  Docker Desktop's WSL integration is off.
+- Docker Engine runs natively in WSL. The user is in the `docker` group; a shell started before
+  that change can use `sg docker -c "..."`.
