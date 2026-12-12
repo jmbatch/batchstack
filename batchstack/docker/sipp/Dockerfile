@@ -24,10 +24,13 @@ RUN set -eux; \
       pkg-config; \
     rm -rf /var/lib/apt/lists/*
 
-# Build SIPp with PCAP + SSL
+# Build SIPp with PCAP + SSL.
+# SIPp 3.7.x vendors pugixml as a git submodule; it is compiled in, so the runtime stage
+# needs no extra package.
 WORKDIR /opt
 RUN set -eux; \
-    git clone --depth 1 --branch "${SIPP_REF}" https://github.com/SIPp/sipp.git; \
+    git -c advice.detachedHead=false clone --depth 1 --branch "${SIPP_REF}" \
+      --recurse-submodules https://github.com/SIPp/sipp.git; \
     cd sipp; \
     cmake -DUSE_PCAP=1 -DUSE_SSL=1 .; \
     make -j"$(nproc)"
