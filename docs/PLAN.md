@@ -89,6 +89,8 @@ Goal: `capture start` and `sipcheck` both work against a real target.
 - **Rename commands**: `batchstack sip run`, `batchstack sip serve` (UAS), `batchstack capture start|stop|list`,
   `batchstack net ping`.
 - **Tooling**: ruff, mypy, pre-commit, and GitHub Actions for lint, unit tests, and an image build.
+  ✅ GitHub Actions done (2026-12-12): unit matrix plus native-Linux image build, integration tests and a CLI smoke test.
+  ruff, mypy and pre-commit are still open.
 - **Integration tests**: a pytest marker that starts a SIPp UAS container and a UAC container on a
   private Docker network and checks that OPTIONS gets a 200. This is the test that would have caught the P0 bugs.
 

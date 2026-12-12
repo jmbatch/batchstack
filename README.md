@@ -1,5 +1,7 @@
 # BatchStack
 
+[![CI](https://github.com/jmbatch/batchstack/actions/workflows/ci.yml/badge.svg)](https://github.com/jmbatch/batchstack/actions/workflows/ci.yml)
+
 Run SIPp scenarios and packet captures in Docker from one CLI, without installing SIPp or Wireshark on the host.
 
 ## Setup

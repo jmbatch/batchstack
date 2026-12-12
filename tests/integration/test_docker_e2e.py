@@ -1,7 +1,11 @@
 """
 End-to-end tests against real containers. Need Docker plus images built with
 ./batchstack/docker/build.sh; skipped otherwise. Run just these with: pytest -m integration
+
+Set BATCHSTACK_REQUIRE_DOCKER=1 (CI does) to fail instead of skip, so a broken image
+build can't turn into a silently green run.
 """
+import os
 import secrets
 import subprocess
 import time
@@ -22,6 +26,8 @@ pytestmark = pytest.mark.integration
 def _require(image):
     err = preflight(image)
     if err:
+        if os.environ.get("BATCHSTACK_REQUIRE_DOCKER") == "1":
+            pytest.fail(f"Docker required but unavailable: {err}")
         pytest.skip(err)
 
 

@@ -53,6 +53,17 @@ uv venv && uv pip install -e '.[dev]'    # (system python lacks ensurepip; use u
 batchstack --help
 ```
 
+## CI
+
+`.github/workflows/ci.yml` runs on GitHub's Ubuntu runners, which use native Docker Engine (the target platform):
+- unit tests on Python 3.10, 3.12 and 3.13
+- `build.sh`, checks that the images run as the host UID
+- `pytest -m integration` with `BATCHSTACK_REQUIRE_DOCKER=1`, so a skip counts as a failure
+- a `batchstack run` smoke test against a SIPp UAS
+
+On failure, the test output (pcaps, manifests) is uploaded as the `integration-output` artifact.
+GitHub runs steps with `bash -eo pipefail`, so watch for tools with non-zero "success" exits (`sipp -v` exits 99).
+
 ## Environment notes
 
 - **Target platform is native Linux** (Docker Engine, host networking). The WSL/Docker Desktop box
