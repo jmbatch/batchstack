@@ -29,7 +29,9 @@ def test_default_filter_resolves_ip():
 
 
 def test_default_filter_falls_back_to_port():
-    bpf, warn = default_capture_filter("no-such-host.invalid:5080")
+    import socket
+    with patch("batchstack.runner.socket.getaddrinfo", side_effect=socket.gaierror):
+        bpf, warn = default_capture_filter("no-such-host.invalid:5080")
     assert bpf == "port 5080" and "no RTP" in warn
 
 
@@ -89,3 +91,35 @@ def test_cli_exit_codes(status, code, tmp_path):
         r = CliRunner().invoke(app, ["run", "options", "127.0.0.1", "--runs-dir", str(tmp_path), "--json"])
     assert r.exit_code == code, r.output
     assert json.loads(r.output)["status"] == status
+
+
+def _manifest_with(tr, packets, msgs_fixture):
+    from batchstack.results import parse_short_messages
+    tr.manifest = {
+        "capture": {"packets": packets},
+        "sipp": {"messages": parse_short_messages(FIX / f"{msgs_fixture}_shortmessages.csv")},
+        "warnings": [],
+    }
+
+
+@pytest.mark.parametrize("packets,warns", [(1, True), (10, False), (14, False)])
+def test_capture_completeness_check(packets, warns, tmp_path):
+    # regression: a real run captured 1 packet for an OPTIONS + 200 OK exchange
+    tr = TestRun(RunConfig(scenario="options", target="127.0.0.1", runs_dir=str(tmp_path)))
+    _manifest_with(tr, packets, "pass")   # pass fixture = 10 SIP messages
+    tr._check_capture_complete()
+    assert bool(tr.manifest["warnings"]) is warns
+
+
+def test_capture_drains_after_sipp_before_stop(tmp_path, no_docker):
+    """The capture must keep running for capture_drain seconds after SIPp exits."""
+    events = []
+    cfg = RunConfig(scenario="options", target="127.0.0.1", runs_dir=str(tmp_path), capture_drain=1.5)
+    with patch.object(SIPpDockerExecutor, "run", lambda self, console_log=None: events.append("sipp") or True), \
+         patch("batchstack.runner.CaptureDockerExecutor.run", return_value=True), \
+         patch.object(TestRun, "_wait_for_capture", return_value=None), \
+         patch("batchstack.runner.time.sleep", side_effect=lambda s: events.append(("sleep", s))), \
+         patch("batchstack.runner.stop_capture_container", side_effect=lambda *a, **k: events.append("stop")), \
+         patch("batchstack.runner.subprocess.run"):
+        TestRun(cfg).execute()
+    assert events == ["sipp", ("sleep", 1.5), "stop"]

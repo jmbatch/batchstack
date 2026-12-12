@@ -45,6 +45,7 @@ class RunConfig:
     capture: bool = True
     iface: str = "any"
     capture_filter: Optional[str] = None    # None = derive from target
+    capture_drain: float = 2.0              # seconds to keep capturing after SIPp exits
     runs_dir: str = "./runs"
     sipp_args: List[str] = field(default_factory=list)
 
@@ -214,6 +215,10 @@ class TestRun:
                     return self._finish(started, cap)
 
             ok = sipp.run(console_log=sipp_dir / "console.log")
+            if cap:
+                # libpcap hands packets to dumpcap in batches (up to ~1s late); stopping right
+                # away loses the final reply. Also catches late retransmissions.
+                time.sleep(cfg.capture_drain)
             rc = sipp.returncode
             m["sipp"] = {
                 "exit_code": rc,
@@ -245,6 +250,8 @@ class TestRun:
             m["sipp"]["stats"] = parse_sipp_stats(Path(f"{prefix}_stats.csv"))
             m["sipp"]["messages"] = parse_short_messages(Path(f"{prefix}_shortmessages.csv"))
 
+        self._check_capture_complete()
+
         finished = _now()
         m["finished_at"] = finished.isoformat()
         m["duration_s"] = round((finished - started).total_seconds(), 3)
@@ -253,6 +260,22 @@ class TestRun:
         ) + ["manifest.json"]
         (self.run_dir / "manifest.json").write_text(json.dumps(m, indent=2) + "\n")
         return m
+
+    def _check_capture_complete(self) -> None:
+        """Every SIP message SIPp logged should be in the capture; fewer packets means we missed some."""
+        cap = self.manifest.get("capture") or {}
+        msgs = (self.manifest.get("sipp") or {}).get("messages")
+        if cap.get("packets") is None or not msgs:
+            return
+        sip_msgs = sum(
+            n for group in (msgs["requests"], msgs["responses"])
+            for counts in group.values() for n in counts.values()
+        )
+        if cap["packets"] < sip_msgs:
+            self.manifest["warnings"].append(
+                f"capture has {cap['packets']} packets but SIPp logged {sip_msgs} SIP messages; "
+                "the capture filter or interface may be missing traffic"
+            )
 
     def _summarize_capture(self) -> None:
         cap_info = self.manifest["capture"]

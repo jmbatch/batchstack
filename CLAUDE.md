@@ -55,8 +55,12 @@ batchstack --help
 
 ## Environment notes
 
-- Primary dev box is WSL2 with native Docker Engine, so `--network host` works as on Linux. In bridge
-  mode, SIP to external targets breaks because SIPp advertises the container IP in Via/Contact.
+- Primary dev box is WSL2 using **Docker Desktop** through its WSL integration (`docker info` reports
+  "Docker Desktop"); it isn't a native engine. `--network host` is the Docker Desktop VM's network: SIPp
+  sees itself as 192.168.65.3, and internet traffic is NATed by Docker Desktop. External OPTIONS work
+  because servers reply via rport/received. A far end that sends requests to our Contact (e.g. a
+  UAS-initiated BYE) won't reach us; see the NAT item in docs/PLAN.md.
+- In bridge mode, SIP to external targets breaks because SIPp advertises the container IP in Via/Contact.
 - System Python is 3.14 (no ensurepip), so use uv; the package requires Python >= 3.10.
 
 ## Gotchas
@@ -66,8 +70,10 @@ batchstack --help
 - Unit tests only check the generated argv. Real behavior is covered by `pytest -m integration`
   (tests/integration/), which skips silently without Docker. Run it after touching executors or Dockerfiles.
 - Images bake in the host UID/GID at build time (build.sh). Rebuild if bind-mount files come out owned by root.
-- Docker Engine runs natively in WSL. The user is in the `docker` group; a shell started before
-  that change can use `sg docker -c "..."`.
+- The user is in the `docker` group; a shell started before that change can use `sg docker -c "..."`.
+- `run` keeps capturing for `capture_drain` (2s) after SIPp exits. libpcap hands packets to dumpcap
+  in batches, so stopping immediately dropped the final 200 OK in a real run. The runner warns
+  if the capture has fewer packets than the SIP messages SIPp logged.
 - `run` captures in the host network namespace even when SIPp is on a bridge/named network (bridge
   interfaces are visible there). The default filter resolves the target on the host side, because the
   capture container can't use Docker DNS; it falls back to `port N` and adds a manifest warning.

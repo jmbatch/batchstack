@@ -87,6 +87,9 @@ def run(
     capture_filter: Optional[str] = typer.Option(
         None, "--filter", "-f", help="BPF filter (default: host <target IP>, which includes RTP)"
     ),
+    capture_drain: float = typer.Option(
+        2.0, help="Seconds to keep capturing after SIPp exits (late replies, retransmissions)"
+    ),
     runs_dir: str = typer.Option("./runs", help="Where run directories are created"),
     sipp_arg: Optional[list[str]] = typer.Option(None, "--sipp-arg", help="Extra raw SIPp argument (repeatable)"),
     as_json: bool = typer.Option(False, "--json", help="Print the manifest as JSON instead of a table"),
@@ -104,7 +107,7 @@ def run(
     cfg = RunConfig(
         scenario=scenario, target=target, count=count, rate=rate, transport=transport,
         local_port=local_port, service=service, network=network, capture=capture, iface=iface,
-        capture_filter=capture_filter, runs_dir=runs_dir, sipp_args=sipp_arg or [],
+        capture_filter=capture_filter, capture_drain=capture_drain, runs_dir=runs_dir, sipp_args=sipp_arg or [],
     )
     try:
         test_run = TestRun(cfg)

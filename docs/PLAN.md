@@ -35,6 +35,11 @@ because they only check that certain substrings appear in the generated argv.
 - **There's no UAS command**, even though `uas_options.xml` exists and the executor supports `is_uac=False`.
 - **SIPp traces are written by `sippuser`**, whose UID may not match yours. The capture image sets UID/GID through build args, but the SIPp image doesn't.
 - **Missing Docker or images aren't detected**: no check for `docker` being installed, the image existing, or the daemon running.
+- **NAT / advertised address** (found 2026-12-12): on Docker Desktop, SIPp's Via and Contact carry
+  the VM address 192.168.65.3. OPTIONS still work via rport/received, but anything that relies on the
+  far end reaching our Contact will fail (UAS-sent BYE, re-INVITE, NOTIFY). This needs to be in place
+  before call scenarios in Phase 4: add `--public-ip`/`--public-port` and fill them into scenario
+  Via/Contact (SIPp `-i` only binds), or use a native engine. Also consider rport in scenario Via.
 - **TLS (`l1`) is advertised but can't work**, because there's no way to pass `-tls_cert`/`-tls_key`.
 - **`pingcheck` has several problems.** It pings sequentially, so a `/24` takes minutes and a `/16` runs for hours. `--verbose` is ignored. The output parsing only works on Linux.
 - **The command names are awkward**: `sipcheck docker`, `pingcheck ping`, `logtest log`.

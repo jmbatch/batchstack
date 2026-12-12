@@ -1,0 +1,16 @@
+
+===================================================================
+SIP Statistics
+
+Number of SIP messages: 10
+Number of resent SIP messages: 9
+
+* SIP Status Codes in reply packets
+
+* List of SIP Request methods
+  OPTIONS         :    10 Packets
+
+* Average setup time 0 ms
+ Min 0 ms
+ Max 0 ms
+===================================================================
