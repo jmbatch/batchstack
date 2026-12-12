@@ -55,6 +55,9 @@ batchstack --help
 
 ## Environment notes
 
+- **Target platform is native Linux** (Docker Engine, host networking). The WSL/Docker Desktop box
+  below is just the current dev machine. Design for native Linux first; Docker Desktop should keep
+  working, but don't add workarounds that make native Linux worse.
 - Primary dev box is WSL2 using **Docker Desktop** through its WSL integration (`docker info` reports
   "Docker Desktop"); it isn't a native engine. `--network host` is the Docker Desktop VM's network: SIPp
   sees itself as 192.168.65.3, and internet traffic is NATed by Docker Desktop. External OPTIONS work

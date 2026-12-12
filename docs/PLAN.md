@@ -38,7 +38,8 @@ because they only check that certain substrings appear in the generated argv.
 - **NAT / advertised address** (found 2026-12-12): on Docker Desktop, SIPp's Via and Contact carry
   the VM address 192.168.65.3. OPTIONS still work via rport/received, but anything that relies on the
   far end reaching our Contact will fail (UAS-sent BYE, re-INVITE, NOTIFY). This needs to be in place
-  before call scenarios in Phase 4: add `--public-ip`/`--public-port` and fill them into scenario
+  before call scenarios in Phase 4. On native Linux (the target platform) SIPp sees the real
+  interface IP, so this only matters behind a NAT router or on Docker Desktop: add `--public-ip`/`--public-port` and fill them into scenario
   Via/Contact (SIPp `-i` only binds), or use a native engine. Also consider rport in scenario Via.
 - **TLS (`l1`) is advertised but can't work**, because there's no way to pass `-tls_cert`/`-tls_key`.
 - **`pingcheck` has several problems.** It pings sequentially, so a `/24` takes minutes and a `/16` runs for hours. `--verbose` is ignored. The output parsing only works on Linux.
