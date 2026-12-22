@@ -1,7 +1,10 @@
 name: CI
 
 on:
+  # Feature branches are tested through their pull request; running on every push
+  # as well would test each commit twice.
   push:
+    branches: [master]
   pull_request:
   workflow_dispatch:
 
