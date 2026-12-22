@@ -111,37 +111,39 @@ def _num(s: str) -> Optional[float]:
 
 def parse_rtp_streams(text: str) -> List[dict]:
     """
-    Parse `tshark -q -z rtp,streams`. Data rows look like:
+    Parse `tshark -q -z rtp,streams`. Data rows (tshark 4.x) look like:
 
-      10.1.0.10 40000 10.1.0.20 50000 0x1234ABCD g711U 247 3 (1.2%) 20.000 21.5 30.0 0.01 1.2 2.3 X
+      1.000000  5.980000  10.1.0.10 40000  10.1.0.20 50000 0x1234ABCD  g711U  247  3 (1.2%)
+          12.563  20.244  80.000  0.000  0.553  2.848 X
 
-    i.e. src, sport, dst, dport, SSRC, payload, packets, lost, (lost%), min/mean/max delta (ms),
-    min/mean/max jitter (ms), optional problem flag. Payload names can contain spaces
-    (e.g. "g711A"), so parse the fixed fields from both ends.
+    i.e. start, end, src, sport, dst, dport, SSRC, payload, packets, lost (lost%), min/mean/max
+    delta (ms), min/mean/max jitter (ms), and "X" when tshark flags a problem. Columns are found
+    relative to the SSRC and the "(x%)" token, because payload names can contain spaces and
+    lost can be negative (duplicates).
     """
     streams = []
     for line in text.splitlines():
         parts = line.split()
-        if len(parts) < 15 or not parts[4].lower().startswith("0x"):
-            continue
-        # find "(x.y%)" -- everything between SSRC and packets is the payload name
         try:
-            pct_idx = next(i for i, p in enumerate(parts) if p.startswith("(") and p.endswith("%)"))
+            i = next(n for n, p in enumerate(parts) if p.lower().startswith("0x") and n >= 4)
+            pct = next(n for n, p in enumerate(parts) if n > i and p.startswith("(") and p.endswith("%)"))
         except StopIteration:
             continue
-        packets, lost = parts[pct_idx - 2], parts[pct_idx - 1]
-        rest = parts[pct_idx + 1:]
-        if len(rest) < 6:
+        rest = parts[pct + 1:]
+        if pct - i < 4 or len(rest) < 6:
             continue
         nums = [_num(x) for x in rest[:6]]
+        packets, lost = parts[pct - 2], parts[pct - 1]
         streams.append({
-            "src": f"{parts[0]}:{parts[1]}",
-            "dst": f"{parts[2]}:{parts[3]}",
-            "ssrc": parts[4],
-            "payload": " ".join(parts[5:pct_idx - 2]),
+            "start_s": _num(parts[i - 6]) if i >= 6 else None,
+            "end_s": _num(parts[i - 5]) if i >= 6 else None,
+            "src": f"{parts[i - 4]}:{parts[i - 3]}",
+            "dst": f"{parts[i - 2]}:{parts[i - 1]}",
+            "ssrc": parts[i],
+            "payload": " ".join(parts[i + 1:pct - 2]),
             "packets": int(packets) if packets.lstrip("-").isdigit() else None,
             "lost": int(lost) if lost.lstrip("-").isdigit() else None,
-            "lost_pct": _num(parts[pct_idx].strip("()")),
+            "lost_pct": _num(parts[pct].strip("()")),
             "delta_ms": {"min": nums[0], "mean": nums[1], "max": nums[2]},
             "jitter_ms": {"min": nums[3], "mean": nums[4], "max": nums[5]},
             "problem": len(rest) > 6 and rest[6] == "X",

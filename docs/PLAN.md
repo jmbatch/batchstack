@@ -116,7 +116,13 @@ It would:
 
 This makes every test reproducible and easy to share.
 
-### Phase 3: Analysis and reporting
+### Phase 3: Analysis and reporting — ✅ mostly done on `feat/phase-3-analysis` (2026-12-21)
+
+Done: tshark SIP extraction and RTP stream analysis (heuristic, verified against a generated pcap
+with known loss), `report.html` with inline-SVG ladder diagrams, JUnit (`run --junit`, `runs junit`),
+and `runs list|show|report`. Not done: `-z voip,calls`. Per-call outcomes come from Call-ID grouping
+instead, which works for any scenario. `--json` exists on `run` and `runs show` but not on every command.
+RTP analysis has only been tested on generated traffic, because no bundled scenario sends RTP yet (Phase 4).
 
 - **Post-process pcaps with tshark** (running in the capture image):
   `-z sip,stat`, `-z voip,calls`, and `-z rtp,streams` give per-call outcomes plus RTP jitter, loss, and sequence errors.
