@@ -66,6 +66,8 @@ jobs:
           assert m["status"] == "pass", m
           assert m["capture"]["packets"] >= 6, m["capture"]
           assert not m["warnings"], m["warnings"]
+          assert m["analysis"]["errors"] == [] and m["analysis"]["sip_messages"] >= 6, m["analysis"]
+          assert os.path.getsize(os.path.join(d, "report.html")) > 1000
           print("manifest OK:", m["sipp"]["messages"]["response_time"])
           PY
       - name: Upload test output on failure

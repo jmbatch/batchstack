@@ -106,3 +106,19 @@ def test_run_command_end_to_end(docker_network, tmp_path):
         if uas_proc.poll() is None:
             subprocess.run(["docker", "rm", "-f", uas.container_name], capture_output=True)
         uas_proc.wait(timeout=15)
+
+
+def test_analysis_with_real_tshark(tmp_path):
+    """Known pcap (3 RTP packets lost, retransmitted INVITE) through the real tshark in the image."""
+    _require(CAPTURE_IMAGE)
+    from batchstack.analysis import analyze_capture
+    from tests.pcapgen import write_pcap
+
+    pcap = tmp_path / "known.pcap"
+    write_pcap(pcap)
+    a = analyze_capture(pcap)
+    assert a["errors"] == []
+    assert [m["label"] for m in a["sip_messages"]][:2] == ["OPTIONS", "200 OK"]
+    assert sum(m["resend"] for m in a["sip_messages"]) == 1
+    lossy = next(s for s in a["rtp_streams"] if s["ssrc"] == "0x1234ABCD")
+    assert (lossy["lost"], lossy["problem"]) == (3, True)

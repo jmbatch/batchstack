@@ -39,6 +39,17 @@ runs/20261211-204624-17a9_options/
   sipp/                  SIPp message/error/short-message/stats traces + console.log
 ```
 
+Each run also gets a **`report.html`**: a single offline file with summary tiles, response codes and
+times, RTP quality (loss, jitter) for any audio in the capture, and a SIP ladder diagram for each call
+(failed calls first). Add `--junit results.xml` for CI, or `--no-report` to skip capture analysis.
+
+```bash
+batchstack runs list                     # history, newest first
+batchstack runs show latest              # summary of a run (ID prefix, path, or "latest")
+batchstack runs report <id>              # re-analyze a capture and regenerate its report
+batchstack runs junit -o results.xml     # combine runs into one JUnit file for CI
+```
+
 The summary shows calls passed and failed, failure reasons (for example MaxUDPRetrans), the response codes received,
 and response-time min/avg/p95/max. Exit codes: 0 pass, 1 fail, 2 error (for example a bad capture filter), 130 interrupted.
 

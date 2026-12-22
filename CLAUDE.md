@@ -11,8 +11,12 @@ batchstack/
   main.py                     Typer root app; `run` command + sub-apps below
   runner.py                   TestRun/RunConfig: capture + SIPp + results -> runs/<id>_<scenario>/manifest.json
   results.py                  Parsers for SIPp -trace_stat CSV and -trace_shortmsg (response times, codes)
+  analysis.py                 tshark (in the capture image) over a pcap -> SIP messages + RTP stream stats
+  report.py                   report.html: no-script single file, inline-SVG SIP ladders per call
+  junit.py                    JUnit XML from manifests (`run --junit`, `runs junit`)
   cli/                        Thin Typer commands (arg parsing + Rich tables only)
     run.py                    `batchstack run <scenario> <target>` -> TestRun; exit 0/1/2/130
+    runs.py                   `batchstack runs list|show|report|junit` over runs/*/manifest.json
     sipcheck.py               `batchstack sipcheck docker <target> | uas | scenarios` -> SIPpDockerExecutor
     capture.py                `batchstack capture start|stop`         -> CaptureDockerExecutor (dumpcap)
     pingcheck.py              `batchstack pingcheck ping <target>`    -> PingExecutor
@@ -30,6 +34,8 @@ batchstack/
   sipp.dtd                    SIPp scenario DTD (reference only; nothing validates against it)
 tests/                        Unit tests mock subprocess; tests/integration/ uses real containers
   fixtures/sipp/              Real SIPp 3.7.9 trace output (pass/fail/UAS) used by results tests
+  fixtures/tshark/            Real tshark output for the pcap that tests/pcapgen.py builds
+  pcapgen.py                  Dependency-free pcap writer: known SIP flows + RTP with 3 lost packets
 ```
 
 ## Conventions
@@ -91,5 +97,12 @@ GitHub runs steps with `bash -eo pipefail`, so watch for tools with non-zero "su
 - `run` captures in the host network namespace even when SIPp is on a bridge/named network (bridge
   interfaces are visible there). The default filter resolves the target on the host side, because the
   capture container can't use Docker DNS; it falls back to `port N` and adds a manifest warning.
+- tshark's `rtp,streams` table starts with Start/End time columns; parse_rtp_streams() locates
+  columns relative to the SSRC, not by position. If tshark changes format, regenerate the fixtures:
+  `python tests/pcapgen.py /tmp/k.pcap`, then run analysis.tshark_* on it (see tests/test_analysis.py).
+- RTP is found heuristically (`--enable-heuristic rtp_udp`), so streams show up even without SDP in
+  the capture.
+- To eyeball report.html, render it with Playwright's headless Chromium. On the WSL box it needs
+  libnspr4/libnss3/libasound2t64 extracted from `apt-get download` debs via LD_LIBRARY_PATH (no sudo).
 - The run's capture container is started without `--rm` so `docker logs` can explain dumpcap failures; the
   runner removes it itself. Bump `MANIFEST_SCHEMA` in runner.py if the manifest shape changes.
