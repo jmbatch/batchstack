@@ -1,27 +1,43 @@
+from typing import Optional
+
 import typer
 from rich.console import Console
 from rich.table import Table
-from batchstack.networktools.capture_docker import CaptureDockerExecutor, stop_capture_container
 
-app = typer.Typer()
+from batchstack.networktools.capture_docker import CaptureDockerExecutor, stop_capture_container
+from batchstack.networktools.docker_utils import preflight
+
+app = typer.Typer(no_args_is_help=True)
 console = Console()
+
+IMAGE = "batchstack/capture:latest"
+
 
 @app.command("start")
 def start(
     iface: str = typer.Option("any", help="Interface (e.g., any, eth0)"),
-    bpf: str = typer.Option(None, "--filter", "-f", help='BPF filter, e.g. \'udp port 5060 or portrange 16384-32767\''),
-    out_dir: str = typer.Option("./captures", help="Host directory to store PCAPs"),
-    out_file: str = typer.Option(None, help="Output file name (default is timestamped)"),
-    snaplen: int = typer.Option(0, help="Snap length (bytes). 0 = default/full"),
-    rotate_seconds: int = typer.Option(None, help="Rotate files every N seconds (tcpdump -G)"),
-    rotate_count: int = typer.Option(None, help="Keep at most N rotated files (tcpdump -W)"),
-    host_network: bool = typer.Option(True, "--host-network/--no-host-network", help="Use Docker host networking"),
+    bpf: Optional[str] = typer.Option(
+        None, "--filter", "-f", help="BPF filter, e.g. 'udp port 5060 or portrange 16384-32767'"
+    ),
+    out_dir: str = typer.Option("./captures", help="Host directory to store pcapng files"),
+    out_file: Optional[str] = typer.Option(None, help="Output file name (default is timestamped)"),
+    snaplen: int = typer.Option(0, help="Snap length (bytes). 0 = full packets"),
+    rotate_seconds: Optional[int] = typer.Option(None, help="Start a new file every N seconds"),
+    rotate_count: Optional[int] = typer.Option(None, help="Ring buffer: keep at most N files"),
+    network: str = typer.Option(
+        "host", help="Docker network: 'host' (default; sees the host's interfaces), 'bridge', or a named network"
+    ),
     detach: bool = typer.Option(False, "--detach", "-d", help="Run container in background"),
-    name: str = typer.Option(None, "--name", help="Container name override"),
+    name: Optional[str] = typer.Option(None, "--name", help="Container name override"),
 ):
     """
-    Start a tcpdump capture in a Docker container and write PCAPs under out_dir.
+    Capture packets with dumpcap in a Docker container, writing pcapng under OUT_DIR.
+    In the foreground, press Ctrl+C to stop.
     """
+    err = preflight(IMAGE)
+    if err:
+        console.print(f"[red]{err}[/red]")
+        raise typer.Exit(2)
 
     exec_ = CaptureDockerExecutor(
         iface=iface,
@@ -31,30 +47,38 @@ def start(
         snaplen=snaplen,
         rotate_seconds=rotate_seconds,
         rotate_count=rotate_count,
-        use_host_network=host_network,
+        network=network,
         detach=detach,
         container_name=name,
+        docker_image=IMAGE,
     )
 
     ok = exec_.run()
 
     table = Table(title="Capture Status")
-    table.add_column("Container")
-    table.add_column("Interface")
-    table.add_column("Output")
-    table.add_column("Detached")
-    table.add_column("Status")
-
-    status = "[green]RUNNING[/green]" if ok else "[red]FAILED[/red]"
-    table.add_row(exec_.container_name, iface, str(exec_.out_dir_host / exec_.out_file_name), str(detach), status)
+    for col in ("Container", "Interface", "Output", "Detached", "Status"):
+        table.add_column(col)
+    if not ok:
+        status = "[red]FAILED[/red]"
+    elif detach:
+        status = "[green]RUNNING[/green]"
+    else:
+        status = "[green]DONE[/green]"
+    out = str(exec_.host_out_path)
+    if rotate_seconds or rotate_count:
+        out += " (rotated: _NNNNN_<timestamp> suffixes)"
+    table.add_row(exec_.container_name, iface, out, str(detach), status)
     console.print(table)
 
-    if detach and ok:
-        console.print(f"[cyan]Stop with:[/cyan] docker stop {exec_.container_name}")
+    if not ok:
+        raise typer.Exit(1)
+    if detach:
+        console.print(f"[cyan]Stop with:[/cyan] batchstack capture stop {exec_.container_name}")
+
 
 @app.command("stop")
 def stop(
-    name: str = typer.Argument(..., help="Container name to stop (use --name when starting to set explicitly)"),
+    name: str = typer.Argument(..., help="Container name to stop (shown by `capture start --detach`)"),
     timeout: int = typer.Option(10, help="Seconds to wait before killing the container"),
 ):
     """
@@ -70,3 +94,5 @@ def stop(
     status = "[green]STOPPED[/green]" if ok else "[red]FAILED[/red]"
     table.add_row(name, str(timeout), status)
     console.print(table)
+    if not ok:
+        raise typer.Exit(1)

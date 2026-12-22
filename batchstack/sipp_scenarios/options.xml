@@ -16,11 +16,12 @@
 <!-- Free Software Foundation, Inc.,                                    -->
 <!-- 59 Temple Place, Suite 330, Boston, MA  02111-1307 USA             -->
 <!--                                                                    -->
-<!--                 Sipp default 'uac' scenario.                       -->
+<!--                 SIP OPTIONS ping (UAC)                            -->
 <!--                                                                    -->
 
-<scenario name="Basic Sipstone UAC">
-  <send retrans="3">
+<scenario name="OPTIONS ping UAC">
+  <!-- retrans is the UDP T1 timer in ms (RFC 3261: 500) -->
+  <send retrans="500">
     <![CDATA[
       OPTIONS sip:[remote_ip]:[remote_port] SIP/2.0
       Via: SIP/2.0/[transport] [local_ip]:[local_port];branch=[branch]
@@ -28,6 +29,9 @@
       To: sip:[remote_ip]:[remote_port]
       Call-ID: [call_id]
       CSeq: 1 OPTIONS
+      Max-Forwards: 70
+      Contact: <sip:Anonymous@[local_ip]:[local_port];transport=[transport]>
+      User-Agent: batchstack-sipp
       Content-Length: 0
     ]]>
   </send>

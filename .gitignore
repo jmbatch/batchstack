@@ -118,4 +118,4 @@ docker-compose.override.yml
 
 # Custom
 batchstack/notepad.txt
-captures/
+captures/runs/

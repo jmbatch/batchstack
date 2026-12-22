@@ -5,10 +5,9 @@ ARG DEBIAN_FRONTEND=noninteractive
 ARG USER_ID=1000
 ARG GROUP_ID=1000
 
-# Patch base + install tools and setcap utility
+# Install tools and setcap utility
 RUN set -eux; \
     apt-get update; \
-    apt-get -y upgrade; \
     apt-get install -y --no-install-recommends \
       tshark \
       ca-certificates \
@@ -18,11 +17,13 @@ RUN set -eux; \
       libcap2-bin; \
     rm -rf /var/lib/apt/lists/*
 
-# Create wireshark group/user and allow non-root capture via dumpcap
+# Create a user matching the host UID/GID (reusing the group if that GID exists)
+# and allow it to capture via dumpcap's file capabilities
 RUN set -eux; \
-    groupadd -r wireshark -g "${GROUP_ID}"; \
-    useradd -u "${USER_ID}" -g wireshark -m captureuser; \
-    chgrp wireshark /usr/bin/dumpcap; \
+    if [ "${USER_ID}" = "0" ]; then echo "USER_ID=0 (root) is not allowed; build with build.sh" >&2; exit 1; fi; \
+    getent group "${GROUP_ID}" >/dev/null || groupadd -g "${GROUP_ID}" captureuser; \
+    useradd -u "${USER_ID}" -g "${GROUP_ID}" -m captureuser; \
+    chgrp "${GROUP_ID}" /usr/bin/dumpcap; \
     chmod 750 /usr/bin/dumpcap; \
     setcap cap_net_raw,cap_net_admin+eip /usr/bin/dumpcap
 

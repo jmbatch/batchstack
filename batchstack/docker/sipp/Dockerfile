@@ -6,13 +6,12 @@
 FROM debian:12-slim AS builder
 
 ARG DEBIAN_FRONTEND=noninteractive
-# Optional: pin a SIPp ref for reproducibility (e.g., v3.7.1 or a commit SHA)
-ARG SIPp_REF=master
+# SIPp release tag to build (build.sh passes its pinned default)
+ARG SIPP_REF=v3.7.9
 
-# Refresh + patch base; install build deps
+# Install build deps
 RUN set -eux; \
     apt-get update; \
-    apt-get -y upgrade; \
     apt-get install -y --no-install-recommends \
       ca-certificates \
       build-essential \
@@ -25,12 +24,14 @@ RUN set -eux; \
       pkg-config; \
     rm -rf /var/lib/apt/lists/*
 
-# Build SIPp with PCAP + SSL
+# Build SIPp with PCAP + SSL.
+# SIPp 3.7.x vendors pugixml as a git submodule; it is compiled in, so the runtime stage
+# needs no extra package.
 WORKDIR /opt
 RUN set -eux; \
-    git clone https://github.com/SIPp/sipp.git; \
+    git -c advice.detachedHead=false clone --depth 1 --branch "${SIPP_REF}" \
+      --recurse-submodules https://github.com/SIPp/sipp.git; \
     cd sipp; \
-    git checkout "${SIPp_REF}"; \
     cmake -DUSE_PCAP=1 -DUSE_SSL=1 .; \
     make -j"$(nproc)"
 
@@ -40,11 +41,12 @@ RUN set -eux; \
 FROM debian:12-slim
 
 ARG DEBIAN_FRONTEND=noninteractive
+ARG USER_ID=1000
+ARG GROUP_ID=1000
 
-# Minimal runtime deps + security patches
+# Minimal runtime deps
 RUN set -eux; \
     apt-get update; \
-    apt-get -y upgrade; \
     apt-get install -y --no-install-recommends \
       ca-certificates \
       libssl3 \
@@ -56,10 +58,12 @@ RUN set -eux; \
 # Copy only the compiled binary
 COPY --from=builder /opt/sipp/sipp /usr/local/bin/sipp
 
-# Create non-root user
+# Non-root user matching the host UID/GID so trace files on bind mounts are owned by you
 RUN set -eux; \
-    adduser --disabled-password --gecos "" --home /home/sippuser sippuser; \
-    install -d -o sippuser -g sippuser /scenarios
+    if [ "${USER_ID}" = "0" ]; then echo "USER_ID=0 (root) is not allowed; build with build.sh" >&2; exit 1; fi; \
+    getent group "${GROUP_ID}" >/dev/null || groupadd -g "${GROUP_ID}" sippuser; \
+    useradd -u "${USER_ID}" -g "${GROUP_ID}" -m sippuser; \
+    install -d -o sippuser -g "${GROUP_ID}" /scenarios /traces
 
 USER sippuser
 WORKDIR /scenarios

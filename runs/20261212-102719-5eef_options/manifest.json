@@ -1,0 +1,161 @@
+{
+  "schema": 1,
+  "run_id": "20261212-102719-5eef",
+  "status": "pass",
+  "started_at": "2026-12-12T15:27:19.172761+00:00",
+  "finished_at": "2026-12-12T15:27:23.431489+00:00",
+  "duration_s": 4.259,
+  "batchstack_version": "0.2.0",
+  "host": "megatron",
+  "config": {
+    "scenario": "options",
+    "target": "44.229.228.186",
+    "count": 1,
+    "rate": 1,
+    "transport": "u1",
+    "local_port": 5061,
+    "service": null,
+    "network": "host",
+    "capture": true,
+    "iface": "any",
+    "capture_filter": null,
+    "runs_dir": "./runs",
+    "sipp_args": []
+  },
+  "scenario": {
+    "source": "/home/jrdbatch/dev/batchstack/batchstack/sipp_scenarios/options.xml",
+    "copy": "scenario.xml",
+    "sha256": "5ccf860b687c7244f09f5b26b5d09441d33e747ce8984936a1331b72a80d8daa"
+  },
+  "images": {
+    "sipp": "sha256:a9bdaad796e3b71e351e1ef6253dd3477128444af800194d69a907026bcfda6b",
+    "capture": "sha256:d55b229c0f7669dbc330176f593eae0c1da7ad08abfa6bf7f36394e861b07bc0"
+  },
+  "commands": {
+    "sipp": [
+      "docker",
+      "run",
+      "--rm",
+      "--init",
+      "--name",
+      "batchstack-run-20261212-102719-5eef-sipp",
+      "--network",
+      "host",
+      "-v",
+      "/home/jrdbatch/dev/batchstack/batchstack/sipp_scenarios:/scenarios:ro",
+      "-v",
+      "/home/jrdbatch/dev/batchstack/runs/20261212-102719-5eef_options/sipp:/traces:rw",
+      "-w",
+      "/traces",
+      "batchstack/sipp:latest",
+      "-sf",
+      "/scenarios/options.xml",
+      "44.229.228.186",
+      "-r",
+      "1",
+      "-t",
+      "u1",
+      "-m",
+      "1",
+      "-p",
+      "5061",
+      "-nostdin",
+      "-trace_msg",
+      "-message_file",
+      "/traces/options_20261212-102719-48ca_messages.log",
+      "-trace_err",
+      "-error_file",
+      "/traces/options_20261212-102719-48ca_errors.log",
+      "-trace_shortmsg",
+      "-shortmessage_file",
+      "/traces/options_20261212-102719-48ca_shortmessages.csv",
+      "-trace_stat",
+      "-stf",
+      "/traces/options_20261212-102719-48ca_stats.csv"
+    ],
+    "capture": [
+      "docker",
+      "run",
+      "--init",
+      "--name",
+      "batchstack-run-20261212-102719-5eef-cap",
+      "--network",
+      "host",
+      "--cap-add",
+      "NET_ADMIN",
+      "--cap-add",
+      "NET_RAW",
+      "-v",
+      "/home/jrdbatch/dev/batchstack/runs/20261212-102719-5eef_options:/captures",
+      "-d",
+      "--entrypoint",
+      "dumpcap",
+      "batchstack/capture:latest",
+      "-i",
+      "any",
+      "-w",
+      "/captures/capture.pcapng",
+      "-q",
+      "-f",
+      "host 44.229.228.186"
+    ]
+  },
+  "capture": {
+    "file": "capture.pcapng",
+    "iface": "any",
+    "filter": "host 44.229.228.186",
+    "packets": 1,
+    "sip_stats_file": "capture_sip_stats.txt"
+  },
+  "sipp": {
+    "exit_code": 0,
+    "exit_meaning": "all calls successful",
+    "stats": {
+      "calls_total": 1,
+      "calls_successful": 1,
+      "calls_failed": 0,
+      "failure_reasons": {},
+      "retransmissions": 0,
+      "out_of_call_msgs": 0,
+      "dead_call_msgs": 0,
+      "warnings": 0,
+      "fatal_errors": 0,
+      "elapsed": "00:00:01"
+    },
+    "messages": {
+      "requests": {
+        "sent": {
+          "OPTIONS": 1
+        },
+        "received": {}
+      },
+      "responses": {
+        "sent": {},
+        "received": {
+          "200 OK": 1
+        }
+      },
+      "unanswered_transactions": 0,
+      "response_time": {
+        "count": 1,
+        "min_ms": 146.05,
+        "avg_ms": 146.05,
+        "p50_ms": 146.05,
+        "p95_ms": 146.05,
+        "max_ms": 146.05
+      }
+    }
+  },
+  "warnings": [],
+  "errors": [],
+  "files": [
+    "capture.pcapng",
+    "capture_sip_stats.txt",
+    "scenario.xml",
+    "sipp/console.log",
+    "sipp/options_20261212-102719-48ca_messages.log",
+    "sipp/options_20261212-102719-48ca_shortmessages.csv",
+    "sipp/options_20261212-102719-48ca_stats.csv",
+    "manifest.json"
+  ]
+}
