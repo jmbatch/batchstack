@@ -5,6 +5,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from batchstack.junit import to_junit
 from batchstack.networktools.docker_utils import preflight
 from batchstack.runner import CAPTURE_IMAGE, SIPP_IMAGE, RunConfig, TestRun
 
@@ -56,6 +57,13 @@ def print_summary(m: dict) -> None:
         if msgs["unanswered_transactions"]:
             table.add_row("Unanswered", f"[red]{msgs['unanswered_transactions']} transactions[/]")
 
+    rtp = (m.get("analysis") or {}).get("rtp_streams")
+    for s in rtp or []:
+        bad = s["problem"] or (s["lost_pct"] or 0) > 1
+        line = (f"{s['src']} → {s['dst']} {s['payload']}: {s['packets']} pkts, "
+                f"lost {s['lost_pct']}%, jitter mean {s['jitter_ms']['mean']} / max {s['jitter_ms']['max']} ms")
+        table.add_row("RTP", f"[red]{line}[/]" if bad else line)
+
     cap = m.get("capture")
     if cap:
         pk = cap.get("packets")
@@ -71,6 +79,8 @@ def print_summary(m: dict) -> None:
         table.add_row("Error", f"[red]{e}[/]")
     console.print(table)
     console.print(f"[cyan]Run directory:[/cyan] {m['run_dir']}")
+    if m.get("report"):
+        console.print(f"[cyan]Report:[/cyan] {m['run_dir']}/{m['report']}")
 
 
 def run(
@@ -92,6 +102,8 @@ def run(
     ),
     runs_dir: str = typer.Option("./runs", help="Where run directories are created"),
     sipp_arg: Optional[list[str]] = typer.Option(None, "--sipp-arg", help="Extra raw SIPp argument (repeatable)"),
+    report: bool = typer.Option(True, "--report/--no-report", help="Analyze the capture and write report.html"),
+    junit: Optional[str] = typer.Option(None, "--junit", help="Also write a JUnit XML result to this path"),
     as_json: bool = typer.Option(False, "--json", help="Print the manifest as JSON instead of a table"),
 ):
     """
@@ -107,7 +119,7 @@ def run(
     cfg = RunConfig(
         scenario=scenario, target=target, count=count, rate=rate, transport=transport,
         local_port=local_port, service=service, network=network, capture=capture, iface=iface,
-        capture_filter=capture_filter, capture_drain=capture_drain, runs_dir=runs_dir, sipp_args=sipp_arg or [],
+        capture_filter=capture_filter, capture_drain=capture_drain, report=report, runs_dir=runs_dir, sipp_args=sipp_arg or [],
     )
     try:
         test_run = TestRun(cfg)
@@ -122,6 +134,9 @@ def run(
             manifest = test_run.execute()
 
     manifest = {**manifest, "run_dir": str(test_run.run_dir)}
+    if junit:
+        with open(junit, "w") as f:
+            f.write(to_junit([manifest]))
     if as_json:
         print(json.dumps(manifest, indent=2))
     else:

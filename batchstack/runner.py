@@ -6,6 +6,7 @@ Orchestrated test runs: capture + SIPp + results in one self-describing run dire
       scenario.xml           copy of the scenario that ran (hash in the manifest)
       capture.pcapng         packets to/from the target for the duration of the run
       capture_sip_stats.txt  tshark -z sip,stat summary of the capture
+      report.html            single-file report: summary, timing, RTP quality, SIP ladder diagrams
       sipp/                  SIPp traces (messages, errors, short messages, stats) + console.log
 """
 import hashlib
@@ -21,14 +22,16 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import List, Optional
 
+from batchstack.analysis import analyze_capture
 from batchstack.networktools.capture_docker import CaptureDockerExecutor, stop_capture_container
 from batchstack.networktools.docker_utils import image_id, run_id
 from batchstack.networktools.sipp_docker import SIPP_EXIT_CODES, SIPpDockerExecutor, resolve_scenario
+from batchstack.report import build_report
 from batchstack.results import parse_short_messages, parse_sipp_stats
 
 SIPP_IMAGE = "batchstack/sipp:latest"
 CAPTURE_IMAGE = "batchstack/capture:latest"
-MANIFEST_SCHEMA = 1
+MANIFEST_SCHEMA = 2  # 2: adds "analysis" (capture SIP/RTP analysis) and "report"
 CAPTURE_READY_TIMEOUT = 10.0
 
 
@@ -46,6 +49,7 @@ class RunConfig:
     iface: str = "any"
     capture_filter: Optional[str] = None    # None = derive from target
     capture_drain: float = 2.0              # seconds to keep capturing after SIPp exits
+    report: bool = True                     # analyze the capture and write report.html
     runs_dir: str = "./runs"
     sipp_args: List[str] = field(default_factory=list)
 
@@ -121,6 +125,7 @@ class TestRun:
         self.scenario_path = resolve_scenario(config.scenario)
         self.run_dir = Path(config.runs_dir).resolve() / f"{self.run_id}_{self.scenario_path.stem}"
         self.manifest: dict = {}
+        self._sip_messages: Optional[list] = None
 
     def _wait_for_capture(self, cap: CaptureDockerExecutor) -> Optional[str]:
         """dumpcap writes the pcapng header once its capture handle is open. Returns an error or None."""
@@ -162,6 +167,8 @@ class TestRun:
             "sipp": None,
             "warnings": [],
             "errors": [],
+            "analysis": None,
+            "report": None,
             "files": [],
         }
 
@@ -242,6 +249,8 @@ class TestRun:
             subprocess.run(["docker", "rm", "-f", cap.container_name], capture_output=True)
             if cap.host_out_path.is_file() and cap.host_out_path.stat().st_size > 0:
                 self._summarize_capture()
+                if self.config.report:
+                    self._sip_messages = attach_analysis(m, cap.host_out_path)
 
         if sipp and sipp.traces_enabled:
             prefix = sipp.trace_dir_host / sipp.trace_prefix
@@ -255,10 +264,8 @@ class TestRun:
         finished = _now()
         m["finished_at"] = finished.isoformat()
         m["duration_s"] = round((finished - started).total_seconds(), 3)
-        m["files"] = sorted(
-            str(p.relative_to(self.run_dir)) for p in self.run_dir.rglob("*") if p.is_file()
-        ) + ["manifest.json"]
-        (self.run_dir / "manifest.json").write_text(json.dumps(m, indent=2) + "\n")
+        write_outputs(self.run_dir, m, self._sip_messages if self.config.report else None,
+                      report=self.config.report)
         return m
 
     def _check_capture_complete(self) -> None:
@@ -289,3 +296,45 @@ class TestRun:
                 cap_info["sip_stats_file"] = "capture_sip_stats.txt"
         except (subprocess.SubprocessError, ValueError) as e:
             self.manifest["warnings"].append(f"capture post-processing failed: {e}")
+
+
+def attach_analysis(manifest: dict, pcap: Path) -> Optional[list]:
+    """Analyze a capture, store the summary under manifest["analysis"], return the SIP messages."""
+    a = analyze_capture(pcap)
+    sip = a["sip_messages"]
+    manifest["analysis"] = {
+        "sip_messages": len(sip) if sip is not None else None,
+        "calls_seen": len({x["call_id"] for x in sip}) if sip is not None else None,
+        "rtp_streams": a["rtp_streams"],
+        "errors": a["errors"],
+    }
+    return sip
+
+
+def write_outputs(run_dir: Path, manifest: dict, sip_messages: Optional[list], report: bool = True) -> None:
+    """Write manifest.json (and report.html) with a files list that includes both."""
+    outputs = ["manifest.json"] + (["report.html"] if report else [])
+    existing = {str(p.relative_to(run_dir)) for p in run_dir.rglob("*") if p.is_file()}
+    manifest["files"] = sorted(existing | set(outputs))
+    manifest["report"] = "report.html" if report else None
+    (run_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    if report:
+        (run_dir / "report.html").write_text(build_report(manifest, sip_messages))
+
+
+def load_manifest(run_dir: Path) -> dict:
+    return json.loads((Path(run_dir) / "manifest.json").read_text())
+
+
+def rebuild_report(run_dir: Path) -> dict:
+    """Re-run capture analysis for an existing run and rewrite its manifest and report."""
+    run_dir = Path(run_dir).resolve()
+    m = load_manifest(run_dir)
+    sip = None
+    cap = m.get("capture") or {}
+    pcap = run_dir / cap["file"] if cap.get("file") else None
+    if pcap and pcap.is_file() and pcap.stat().st_size > 0:
+        sip = attach_analysis(m, pcap)
+    m["schema"] = MANIFEST_SCHEMA
+    write_outputs(run_dir, m, sip)
+    return m
